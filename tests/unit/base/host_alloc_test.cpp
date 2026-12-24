@@ -39,6 +39,7 @@ constexpr size_t Index(Tag tag) {
   return static_cast<size_t>(tag);
 }
 
+#ifndef NDEBUG
 rex::memory::detail::BlockError g_last_error;
 const void* g_last_error_ptr = nullptr;
 int g_error_count = 0;
@@ -57,6 +58,7 @@ struct ErrorCapture {
   ~ErrorCapture() { rex::memory::detail::SetBlockErrorHandler(previous); }
   rex::memory::detail::BlockErrorHandler previous;
 };
+#endif
 
 int g_handler_calls = 0;
 
