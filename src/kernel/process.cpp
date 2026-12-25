@@ -163,13 +163,20 @@ void kernel::TitleState::DestroySubsystems() {
 }
 
 void kernel::TitleState::CreateWorkspace(u32 size) {
-  Result<std::unique_ptr<WorkspaceHeap>> workspace = WorkspaceHeap::Create(*memory_, size);
-  if (!workspace) {
-    REXSYS_ERROR("Cannot commit a {:#x} byte title workspace, keeping {:#x} bytes", size,
-                 workspace_ ? workspace_->GetSize() : 0u);
-    return;
+  if (workspace_) {
+    if (auto reset = workspace_->Reinitialize(size); !reset) {
+      REXSYS_ERROR("Cannot commit a {:#x} byte title workspace, keeping {:#x} bytes", size,
+                   workspace_->GetSize());
+      return;
+    }
+  } else {
+    Result<std::unique_ptr<WorkspaceHeap>> workspace = WorkspaceHeap::Create(*memory_, size);
+    if (!workspace) {
+      REXSYS_ERROR("Cannot commit a {:#x} byte title workspace, keeping {:#x} bytes", size, 0u);
+      return;
+    }
+    workspace_ = std::move(*workspace);
   }
-  workspace_ = std::move(*workspace);
   if (object_table_) {
     object_table_->SetWorkspace(workspace_.get());
   }

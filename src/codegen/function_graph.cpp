@@ -1056,8 +1056,10 @@ bool FunctionGraph::RemoveFunction(u32 entry_point) {
 }
 
 FunctionNode* FunctionGraph::GetFunctionContaining(u32 addr) {
+  // A function may own out-of-line blocks after other function entries, so the closest
+  // preceding base is not necessarily the owner of addr. Walk back until a function contains it.
   auto it = tables_->functions_by_base.upper_bound(addr);
-  if (it != tables_->functions_by_base.begin()) {
+  while (it != tables_->functions_by_base.begin()) {
     --it;
     if (it->second->ContainsAddress(addr)) {
       return it->second;
@@ -1068,7 +1070,7 @@ FunctionNode* FunctionGraph::GetFunctionContaining(u32 addr) {
 
 const FunctionNode* FunctionGraph::GetFunctionContaining(u32 addr) const {
   auto it = tables_->functions_by_base.upper_bound(addr);
-  if (it != tables_->functions_by_base.begin()) {
+  while (it != tables_->functions_by_base.begin()) {
     --it;
     if (it->second->ContainsAddress(addr)) {
       return it->second;

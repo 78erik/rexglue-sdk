@@ -41,6 +41,10 @@ class REX_GPU_API GraphicsSettings final : public SettingOwner {
               Range{0.0, 1000.0});
   REX_SETTING(i32, resolution_scale_x, 1, "Draw resolution scale X", Range{1, 8}, kRestart);
   REX_SETTING(i32, resolution_scale_y, 1, "Draw resolution scale Y", Range{1, 8}, kRestart);
+  REX_SETTING(i32, resolution_downscale, 1,
+              "Internal resolution downscale divisor (1 = full, 2 = half width and height on "
+              "Vulkan render targets; resolves stay at guest resolution)",
+              Range{1, 2}, kRestart);
   REX_SETTING(i32, anisotropic_override, 3,
               "Anisotropic filtering, -1 for the title's choice, 0 for off, 1 to 5 for 1x to 16x",
               Range{-1, 5});

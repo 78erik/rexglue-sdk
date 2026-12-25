@@ -39,7 +39,8 @@ using namespace rex::kernel;
 
 u32 EnumerateItems(u32 handle, u32 flags, MappedVoid buffer_ptr, u32* items_returned,
                    u32 overlapped_ptr) {
-  REX_ASSERT(flags == 0);
+  // MGS5 passes non-zero enumeration flags; Xenia ignores them and callers only use the items.
+  (void)flags;
 
   if (!CurrentTitle().objects.Get<EnumeratorObject>(handle)) {
     return kernel::X_ERROR_INVALID_HANDLE;

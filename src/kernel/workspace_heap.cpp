@@ -60,6 +60,23 @@ Result<std::unique_ptr<WorkspaceHeap>> WorkspaceHeap::Create(GuestAddressSpace& 
   return std::make_unique<WorkspaceHeap>(Key{}, memory, base, size);
 }
 
+Result<void> WorkspaceHeap::Reinitialize(u32 size) {
+  std::lock_guard lock(mutex_);
+  BaseHeap* heap = memory_.LookupHeapByType(false, kPageSize4KiB);
+  u32 base = 0;
+  if (!heap ||
+      !heap->Alloc(size, kPageSize4KiB,
+                   kMemoryAllocationReserve | kMemoryAllocationCommit | kMemoryAllocationTitle,
+                   kMemoryProtectRead | kMemoryProtectWrite, true, &base)) {
+    return Err<void>(StatusError(X_STATUS_NO_MEMORY));
+  }
+  memory_.LookupHeap(base_)->Release(base_);
+  base_ = base;
+  size_ = size;
+  ranges_ = std::make_unique<BestFitRangeAllocator>(size);
+  return Ok();
+}
+
 u32 WorkspaceHeap::ResolveSize(u32 header_size) {
   if (!header_size) {
     return kDefaultSize;

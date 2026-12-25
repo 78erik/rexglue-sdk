@@ -207,6 +207,14 @@ class REX_KERNEL_API WorkspaceHeap : public ITitleWorkspace, public NonCopyable 
   [[nodiscard]] u32 GetAllocated() const;
 
   /**
+   * Replaces the committed workspace range while keeping this object alive, so references held by
+   * other modules (XAM) remain valid.
+   *
+   * @return Ok, or an error when the new range cannot be committed.
+   */
+  [[nodiscard]] Result<void> Reinitialize(u32 size);
+
+  /**
    * Allocates bytes from the workspace.
    *
    * @param zero True to zero the bytes.

@@ -127,6 +127,11 @@ u32 XenosGraphicsDriverBase::GetResolutionScaleY() const {
       1, graphics_settings_ != nullptr ? graphics_settings_->resolution_scale_y.Get() : 1));
 }
 
+u32 XenosGraphicsDriverBase::GetResolutionDownscale() const {
+  return static_cast<u32>(std::clamp<i32>(
+      graphics_settings_ != nullptr ? graphics_settings_->resolution_downscale.Get() : 1, 1, 2));
+}
+
 i32 XenosGraphicsDriverBase::GetAnisotropicOverride() const {
   return graphics_settings_ != nullptr ? graphics_settings_->anisotropic_override.Get() : 3;
 }

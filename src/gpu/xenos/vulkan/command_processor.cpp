@@ -872,9 +872,17 @@ bool VulkanCommandProcessor::SetupContext() {
   }
 
   // Requires the transient descriptor set layouts.
+  u32 draw_resolution_downscale =
+      (draw_resolution_scale_x == 1 && draw_resolution_scale_y == 1)
+          ? GetGraphicsDriver().GetResolutionDownscale()
+          : 1;
+  if (draw_resolution_downscale > 1) {
+    REXGPU_INFO("Vulkan internal resolution downscale: 1/{} (render targets only)",
+                draw_resolution_downscale);
+  }
   render_target_cache_ = std::make_unique<VulkanRenderTargetCache>(
       *register_file_, GetXenosSettings(), physical_memory_, draw_resolution_scale_x,
-      draw_resolution_scale_y, *this);
+      draw_resolution_scale_y, draw_resolution_downscale, draw_resolution_downscale, *this);
   if (!render_target_cache_->Initialize(shared_memory_binding_count)) {
     REXGPU_FAIL(false, "Failed to initialize the render target cache");
   }
@@ -5341,15 +5349,23 @@ void VulkanCommandProcessor::UpdateDynamicState(
   const xenos::RegisterFile& regs = *register_file_;
   u32 draw_resolution_scale_x = texture_cache_ ? texture_cache_->GetDrawResolutionScaleX() : 1;
   u32 draw_resolution_scale_y = texture_cache_ ? texture_cache_->GetDrawResolutionScaleY() : 1;
+  const u32 draw_resolution_downscale_x =
+      render_target_cache_ ? render_target_cache_->GetResolutionDownscaleX() : 1;
+  const u32 draw_resolution_downscale_y =
+      render_target_cache_ ? render_target_cache_->GetResolutionDownscaleY() : 1;
 
   // Window parameters follow r200UpdateWindow in Mesa's r200_state.c.
 
   VkViewport viewport;
   if (viewport_info.xy_extent[0] && viewport_info.xy_extent[1]) {
-    viewport.x = static_cast<f32>(viewport_info.xy_offset[0]);
-    viewport.y = static_cast<f32>(viewport_info.xy_offset[1]);
-    viewport.width = static_cast<f32>(viewport_info.xy_extent[0]);
-    viewport.height = static_cast<f32>(viewport_info.xy_extent[1]);
+    viewport.x = static_cast<f32>(viewport_info.xy_offset[0]) /
+                 static_cast<f32>(draw_resolution_downscale_x);
+    viewport.y = static_cast<f32>(viewport_info.xy_offset[1]) /
+                 static_cast<f32>(draw_resolution_downscale_y);
+    viewport.width = static_cast<f32>(viewport_info.xy_extent[0]) /
+                     static_cast<f32>(draw_resolution_downscale_x);
+    viewport.height = static_cast<f32>(viewport_info.xy_extent[1]) /
+                      static_cast<f32>(draw_resolution_downscale_y);
   } else {
     // Vulkan viewport width must be above 0, so an empty viewport moves outside the framebuffer.
     viewport.x = -1.0f;
@@ -5367,6 +5383,12 @@ void VulkanCommandProcessor::UpdateDynamicState(
   scissor.offset[1] *= draw_resolution_scale_y;
   scissor.extent[0] *= draw_resolution_scale_x;
   scissor.extent[1] *= draw_resolution_scale_y;
+  scissor.offset[0] /= draw_resolution_downscale_x;
+  scissor.offset[1] /= draw_resolution_downscale_y;
+  scissor.extent[0] =
+      (scissor.extent[0] + draw_resolution_downscale_x - 1) / draw_resolution_downscale_x;
+  scissor.extent[1] =
+      (scissor.extent[1] + draw_resolution_downscale_y - 1) / draw_resolution_downscale_y;
   VkRect2D scissor_rect;
   scissor_rect.offset.x = static_cast<i32>(scissor.offset[0]);
   scissor_rect.offset.y = static_cast<i32>(scissor.offset[1]);

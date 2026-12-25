@@ -127,6 +127,13 @@ class REX_GPU_XENOS_API XenosGraphicsDriverBase : public IXenosGraphicsDriver,
   u32 GetResolutionScaleY() const;
 
   /**
+   * Reads gpu.resolution_downscale.
+   *
+   * @return The internal resolution downscale divisor, 1 or 2.
+   */
+  u32 GetResolutionDownscale() const;
+
+  /**
    * Reads gpu.anisotropic_override.
    *
    * @return The anisotropic filtering level, or a negative value to follow the title.

@@ -258,3 +258,34 @@ REX_TEST_CASE("A return with nothing after it is not a cut", "[codegen][scanner]
   const BlockDiscoveryResult result = fixture.Discover({kBase});
   CHECK_FALSE(FindReturnCut(result, kBase).has_value());
 }
+
+REX_TEST_CASE("Conditional branches in an out-of-line block resolve to internal labels",
+              "[codegen][scanner]") {
+  constexpr u32 kBeqPlus8 = 0x419A0008;
+  constexpr u32 kBnePlus12 = 0x409A000C;
+  constexpr u32 kBToOutOfLine = 0x4800001C;
+  // 0x00: entry block (beq +8, b out-of-line, nop, blr)
+  // 0x10: unrelated function entry between the owner base and its out-of-line block
+  // 0x20: out-of-line block (beq +8 -> 0x28, bne +12 -> 0x30, nop, nop, blr)
+  ScannerFixture fixture({kBeqPlus8, kBToOutOfLine, kNop, kBlr, kNop, kBlr, kNop, kNop,
+                          kBeqPlus8, kBnePlus12, kNop, kNop, kBlr});
+  auto& graph = fixture.ctx->graph;
+  FunctionNode* owner = graph.AddFunction(kBase, 0x10, FunctionAuthority::kPData, true);
+  FunctionNode* gap = graph.AddFunction(kBase + 0x10, 0x10, FunctionAuthority::kPData, true);
+  REQUIRE(owner != nullptr);
+  REQUIRE(gap != nullptr);
+
+  std::vector<Block> blocks{{kBase, 0x10}, {kBase + 0x20, 0x14}};
+  std::vector<rex::codegen::detail::Instruction*> instructions;
+  std::set<u32> labels{kBase + 8, kBase + 0x20, kBase + 0x28, kBase + 0x30};
+  owner->Discover(std::move(blocks), std::move(instructions), std::move(labels));
+  owner->SetFallThroughs({});
+  owner->Seal();
+
+  const EmitContext emit{fixture.ctx->GetBinary(), fixture.ctx->GetConfig(), graph,
+                         fixture.ctx->GetLimits(), 0};
+  const std::string code = owner->EmitCpp(emit);
+  CHECK(code.find("REXCPU_FATAL") == std::string::npos);
+  CHECK(code.find("goto loc_82000028;") != std::string::npos);
+  CHECK(code.find("goto loc_82000030;") != std::string::npos);
+}

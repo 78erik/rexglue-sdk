@@ -78,8 +78,13 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
 
   VulkanRenderTargetCache(const xenos::RegisterFile& register_file, const XenosSettings& settings,
                           IPhysicalMemory& memory, u32 draw_resolution_scale_x,
-                          u32 draw_resolution_scale_y, VulkanCommandProcessor& command_processor);
+                          u32 draw_resolution_scale_y, u32 draw_resolution_downscale_x,
+                          u32 draw_resolution_downscale_y,
+                          VulkanCommandProcessor& command_processor);
   ~VulkanRenderTargetCache();
+
+  u32 GetResolutionDownscaleX() const { return draw_resolution_downscale_x_; }
+  u32 GetResolutionDownscaleY() const { return draw_resolution_downscale_y_; }
 
   /**
    * @param shared_memory_binding_count Count checked against the storage buffer limit.
@@ -424,6 +429,10 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
     kTransferUsedPushConstantDwordAddress,
     /** Changed eight times per transfer. */
     kTransferUsedPushConstantDwordStencilMask,
+    /** Reciprocal of the source pitch for division without runtime integer division. */
+    kTransferUsedPushConstantDwordSourcePitchMagic,
+    /** Reciprocal of the host depth source pitch for division without runtime integer division. */
+    kTransferUsedPushConstantDwordHostDepthSourcePitchMagic,
 
     kTransferUsedPushConstantDwordCount,
 
@@ -433,6 +442,10 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
                                                << kTransferUsedPushConstantDwordAddress,
     kTransferUsedPushConstantDwordStencilMaskBit = static_cast<u32>(1)
                                                    << kTransferUsedPushConstantDwordStencilMask,
+    kTransferUsedPushConstantDwordSourcePitchMagicBit =
+        static_cast<u32>(1) << kTransferUsedPushConstantDwordSourcePitchMagic,
+    kTransferUsedPushConstantDwordHostDepthSourcePitchMagicBit =
+        static_cast<u32>(1) << kTransferUsedPushConstantDwordHostDepthSourcePitchMagic,
   };
 
   enum class TransferPipelineLayoutIndex : u8 {
@@ -670,6 +683,16 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
     bool operator!=(const DumpOffsets& other_offsets) const { return !(*this == other_offsets); }
   };
 
+  struct DumpSourceTiles {
+    /** Tile coordinate within the source render target of the first tile of the dispatch. */
+    u32 first_x;
+    u32 first_y;
+    bool operator==(const DumpSourceTiles& other_tiles) const {
+      return first_x == other_tiles.first_x && first_y == other_tiles.first_y;
+    }
+    bool operator!=(const DumpSourceTiles& other_tiles) const { return !(*this == other_tiles); }
+  };
+
   enum DumpDescriptorSet : u8 {
     /**
      * Never changes. Same in both color and depth pipeline layouts and kept first for pipeline
@@ -687,6 +710,12 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
     kDumpPushConstantPitches,
     /** May be changed multiple times for the same source. */
     kDumpPushConstantOffsets,
+    /**
+     * Tile within the source render target of the first tile of the dispatch, so the shader
+     * doesn't need to divide the source tile index by the source pitch per invocation.
+     */
+    kDumpPushConstantSourceFirstX,
+    kDumpPushConstantSourceFirstY,
 
     kDumpPushConstantCount,
   };
@@ -808,6 +837,9 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
   bool depth_unorm24_vulkan_format_supported_ = false;
   bool depth_float24_round_ = false;
   bool depth_float24_convert_in_pixel_shader_ = false;
+
+  u32 draw_resolution_downscale_x_ = 1;
+  u32 draw_resolution_downscale_y_ = 1;
 
   bool msaa_2x_attachments_supported_ = false;
   bool msaa_2x_no_attachments_supported_ = false;
