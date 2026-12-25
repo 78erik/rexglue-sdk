@@ -157,6 +157,8 @@ target_include_directories(
 
 if (APPLE)
   target_link_libraries(rexbase PRIVATE pthread)
+elseif (ANDROID)
+  target_link_libraries(rexbase PRIVATE dl log)
 elseif (UNIX)
   target_link_libraries(rexbase PRIVATE pthread rt dl)
 endif ()
@@ -169,6 +171,8 @@ target_link_libraries(
 
 if (WIN32)
   target_link_libraries(rexbase PRIVATE winmm ws2_32)
+elseif (ANDROID)
+  # Android NDK provides iconv in libc (API 28+); no separate libiconv.
 else ()
   find_package(Iconv REQUIRED)
   target_link_libraries(rexbase PUBLIC Iconv::Iconv)

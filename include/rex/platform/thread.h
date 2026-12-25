@@ -290,11 +290,14 @@ std::jthread Spawn(std::string_view name, F&& fn) {
 
 }  // namespace rex::platform
 
-#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+#if (REX_PLATFORM_LINUX || REX_PLATFORM_MAC) && !REX_PLATFORM_ANDROID
 #if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
 #define _XOPEN_SOURCE 700
 #endif
 #include <ucontext.h>
+#include <cstdint>
+#include <vector>
+#elif REX_PLATFORM_ANDROID
 #include <cstdint>
 #include <vector>
 #endif
@@ -337,6 +340,21 @@ struct REX_API Fiber {
 #if REX_PLATFORM_WIN32
   void* handle_ = nullptr;
   bool is_thread_fiber_ = false;
+#elif REX_PLATFORM_ANDROID
+  struct Context {
+    // Callee-saved registers: x19-x29, x30(lr), sp, d8-d15.
+    u64 x[11] = {};  // x19-x29
+    u64 lr = 0;
+    u64 sp = 0;
+    u64 d[8] = {};  // d8-d15
+  };
+  Context context_{};
+  std::vector<u8> stack_;
+  void (*entry_)(void*) = nullptr;
+  void* arg_ = nullptr;
+  bool is_thread_fiber_ = false;
+
+  static void Trampoline(Fiber* self);
 #elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
   ucontext_t context_{};
   std::vector<u8> stack_;

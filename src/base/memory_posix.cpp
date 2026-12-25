@@ -35,6 +35,10 @@
 #include <rex/memory/virtual_memory.h>
 #include <rex/platform.h>
 
+#if REX_PLATFORM_ANDROID
+#include <rex/main_android.h>
+#endif
+
 #if REX_PLATFORM_MAC
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
@@ -63,7 +67,7 @@ namespace rex {
 namespace memory {
 
 /** Builds a shm_open name from a path, hashing long names on macOS (31 character limit). */
-static std::string BuildSHMName(const std::filesystem::path& path) {
+[[maybe_unused]] static std::string BuildSHMName(const std::filesystem::path& path) {
   std::string name = path.string();
   for (char& c : name) {
     if (c == '/') {
@@ -334,7 +338,7 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
 }
 
 FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, size_t length,
-                                          PageAccess access, [[maybe_unused]] bool commit) {
+                                          [[maybe_unused]] PageAccess access, [[maybe_unused]] bool commit) {
 #if REX_PLATFORM_ANDROID
   if (android_ASharedMemory_create_) {
     int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
@@ -414,7 +418,7 @@ void RemoveStaleFileMappings([[maybe_unused]] std::string_view prefix) {
 #endif
 }
 
-void CloseFileMappingHandle(FileMappingHandle handle, const std::filesystem::path& path) {
+void CloseFileMappingHandle(FileMappingHandle handle, [[maybe_unused]] const std::filesystem::path& path) {
   close(handle);
 #if !REX_PLATFORM_ANDROID
   auto full_path = BuildSHMName(path);
