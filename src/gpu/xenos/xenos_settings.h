@@ -89,6 +89,10 @@ class XenosSettings : public SettingOwner {
               "Convert float24 depth in pixel shader");
   REX_SETTING(bool, depth_transfer_not_equal_test, true,
               "Use the not equal test for depth transfer");
+  REX_SETTING(bool, depth_msaa_lazy_conversion, true,
+              "Keep depth render targets for 1x/4x MSAA cached and skip their conversion "
+              "transfers. Eliminates the depth MSAA ping-pong at the cost of possible visual "
+              "artifacts when a pass reads depth written by the other sample count");
   REX_SETTING(bool, gamma_render_target_as_unorm16, true,
               "Use R16G16B16A16_UNORM for gamma render targets (more accurate than sRGB)");
   REX_SETTING(bool, snorm16_render_target_full_range, true,

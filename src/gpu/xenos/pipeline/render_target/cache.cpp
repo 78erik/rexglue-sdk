@@ -319,6 +319,34 @@ void RenderTargetCache::ClearCache() {
         used_render_targets.emplace(ownership_range.host_depth_render_target_float24);
       }
     }
+    // Lazy/cached depth 1x<->4x: keep the other sample-count representations of an
+    // owned depth range alive so switching MSAA does not recreate (and lose) them.
+    if (settings_.depth_msaa_lazy_conversion.Get()) {
+      std::vector<RenderTargetKey> owned_depth_keys;
+      for (const auto& ownership_range_pair : ownership_ranges_) {
+        const OwnershipRange& ownership_range = ownership_range_pair.second;
+        if (!ownership_range.render_target.IsEmpty() && ownership_range.render_target.is_depth) {
+          owned_depth_keys.push_back(ownership_range.render_target);
+        }
+      }
+      for (const auto& rt_pair : render_targets_) {
+        if (!rt_pair.second) {
+          continue;
+        }
+        RenderTargetKey candidate = rt_pair.second->GetKey();
+        if (!candidate.is_depth) {
+          continue;
+        }
+        for (const RenderTargetKey& owned : owned_depth_keys) {
+          if (candidate.base_tiles == owned.base_tiles &&
+              candidate.pitch_tiles_at_32bpp == owned.pitch_tiles_at_32bpp &&
+              candidate.resource_format == owned.resource_format) {
+            used_render_targets.emplace(candidate);
+            break;
+          }
+        }
+      }
+    }
     if (render_targets_.size() != used_render_targets.size()) {
       decltype(render_targets_)::iterator it_next;
       for (auto it = render_targets_.begin(); it != render_targets_.end(); it = it_next) {
@@ -1085,7 +1113,19 @@ void RenderTargetCache::ChangeOwnership(RenderTargetKey dest, u32 start_tiles_ba
       }
       if (transfers_append_out) {
         RenderTargetKey transfer_source = it->second.render_target;
-        if (!transfer_source.IsEmpty() && transfer_source != dest) {
+        // Lazy/cached depth 1x<->4x: reinterpret the same EDRAM footprint without
+        // converting. Both representations stay cached, so each sample count keeps its
+        // own data instead of ping-ponging conversions every draw.
+        bool lazy_depth_msaa_skip = false;
+        if (settings_.depth_msaa_lazy_conversion.Get() && dest.is_depth &&
+            transfer_source.is_depth && transfer_source != dest &&
+            dest.base_tiles == transfer_source.base_tiles &&
+            dest.pitch_tiles_at_32bpp == transfer_source.pitch_tiles_at_32bpp &&
+            dest.resource_format == transfer_source.resource_format &&
+            dest.msaa_samples != transfer_source.msaa_samples) {
+          lazy_depth_msaa_skip = true;
+        }
+        if (!transfer_source.IsEmpty() && transfer_source != dest && !lazy_depth_msaa_skip) {
           u32 transfer_end_tiles = std::min(it->second.end_tiles, extent_end);
           if (!resolve_clear_cutout ||
               Transfer::GetRangeRectangles(it->first, transfer_end_tiles, dest.base_tiles,
