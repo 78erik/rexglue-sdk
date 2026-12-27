@@ -13,9 +13,6 @@
 
 namespace rex::gpu::vulkan {
 
-/**
- * Description of a native graphics pipeline derived from Xenos state.
- */
 struct NativePipelineState {
   VkShaderModule vertex_shader = VK_NULL_HANDLE;
   VkShaderModule pixel_shader = VK_NULL_HANDLE;
@@ -35,9 +32,7 @@ struct NativePipelineState {
 
   bool operator==(const NativePipelineState& o) const {
     return vertex_shader == o.vertex_shader && pixel_shader == o.pixel_shader &&
-           viewport.x == o.viewport.x && viewport.y == o.viewport.y &&
            viewport.width == o.viewport.width && viewport.height == o.viewport.height &&
-           scissor.offset.x == o.scissor.offset.x && scissor.offset.y == o.scissor.offset.y &&
            scissor.extent.width == o.scissor.extent.width &&
            scissor.extent.height == o.scissor.extent.height &&
            color_format == o.color_format && depth_format == o.depth_format &&
@@ -49,28 +44,28 @@ struct NativePipelineStateHash {
   std::size_t operator()(const NativePipelineState& s) const {
     std::size_t h = std::hash<void*>{}(s.vertex_shader);
     h ^= std::hash<void*>{}(s.pixel_shader) + 0x9e3779b9 + (h << 6) + (h >> 2);
-    h ^= std::hash<float>{}(s.viewport.width) + 0x9e3779b9 + (h << 6) + (h >> 2);
     h ^= std::hash<uint32_t>{}(s.color_format) + 0x9e3779b9 + (h << 6) + (h >> 2);
     h ^= std::hash<uint32_t>{}(s.samples) + 0x9e3779b9 + (h << 6) + (h >> 2);
     return h;
   }
 };
 
-/**
- * Cache of VkPipeline objects built from NativePipelineState.
- */
 class NativePipelineCache {
  public:
   explicit NativePipelineCache(const gpu::vulkan::VulkanDevice* device);
   ~NativePipelineCache();
 
-  /** Returns a cached or newly created pipeline. Returns null on failure. */
   VkPipeline GetOrCreate(const NativePipelineState& state);
-
   void Clear();
 
  private:
+  VkRenderPass GetOrCreateRenderPass(VkFormat color_format, VkFormat depth_format,
+                                    VkSampleCountFlagBits samples);
+  VkPipelineLayout GetOrCreateLayout();
+
   const gpu::vulkan::VulkanDevice* device_;
+  VkPipelineLayout layout_ = VK_NULL_HANDLE;
+  std::unordered_map<uint64_t, VkRenderPass> render_passes_;
   std::unordered_map<NativePipelineState, VkPipeline, NativePipelineStateHash> pipelines_;
 };
 
