@@ -1,6 +1,7 @@
 #include "gpu/xenos/native/texture_cache.h"
 
 #include <cstring>
+#include <vector>
 
 namespace rex::gpu::vulkan {
 
@@ -8,21 +9,49 @@ NativeTextureCache::NativeTextureCache(const gpu::vulkan::VulkanDevice* device) 
 
 NativeTextureCache::~NativeTextureCache() { Clear(); }
 
+bool NativeTextureCache::IsBlockCompressed(VkFormat format) {
+  return (format >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && format <= VK_FORMAT_BC7_SRGB_BLOCK);
+}
+
+std::uint32_t NativeTextureCache::BlockSize(VkFormat format) {
+  if (format == VK_FORMAT_BC1_RGB_UNORM_BLOCK || format == VK_FORMAT_BC1_RGB_SRGB_BLOCK ||
+      format == VK_FORMAT_BC1_RGBA_UNORM_BLOCK || format == VK_FORMAT_BC1_RGBA_SRGB_BLOCK ||
+      format == VK_FORMAT_BC4_UNORM_BLOCK || format == VK_FORMAT_BC4_SNORM_BLOCK) {
+    return 8;
+  }
+  return 16;  // BC2/3/5/6/7
+}
+
+std::uint32_t NativeTextureCache::MipSize(VkFormat format, std::uint32_t w, std::uint32_t h) {
+  if (IsBlockCompressed(format)) {
+    std::uint32_t blocks_x = (w + 3) / 4;
+    std::uint32_t blocks_y = (h + 3) / 4;
+    return blocks_x * blocks_y * BlockSize(format);
+  }
+  // Assume 4 bytes per pixel for uncompressed (R8G8B8A8 etc.); caller provides correct size.
+  return w * h * 4;
+}
+
 VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::uint32_t width,
-                                      std::uint32_t height, VkFormat format) {
-  if (!device_ || width == 0 || height == 0) {
+                                      std::uint32_t height, VkFormat format,
+                                      std::uint32_t mip_levels) {
+  if (!device_ || width == 0 || height == 0 || mip_levels == 0) {
     return VK_NULL_HANDLE;
   }
+  if (mip_levels > 1 && (width == 0 || height == 0)) {
+    return VK_NULL_HANDLE;
+  }
+
   const auto& dfn = device_->GetFunctions();
   const VkDevice dev = device_->GetDevice();
 
-  // Create image.
+  // Create image with mip levels.
   VkImageCreateInfo image_info{};
   image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
   image_info.imageType = VK_IMAGE_TYPE_2D;
   image_info.format = format;
   image_info.extent = {width, height, 1};
-  image_info.mipLevels = 1;
+  image_info.mipLevels = mip_levels;
   image_info.arrayLayers = 1;
   image_info.samples = VK_SAMPLE_COUNT_1_BIT;
   image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -38,7 +67,6 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
     return VK_NULL_HANDLE;
   }
 
-  // Create image view.
   VkImageViewCreateInfo view_info{};
   view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
   view_info.image = image;
@@ -46,7 +74,7 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
   view_info.format = format;
   view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
   view_info.subresourceRange.baseMipLevel = 0;
-  view_info.subresourceRange.levelCount = 1;
+  view_info.subresourceRange.levelCount = mip_levels;
   view_info.subresourceRange.baseArrayLayer = 0;
   view_info.subresourceRange.layerCount = 1;
 
@@ -57,10 +85,8 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
     return VK_NULL_HANDLE;
   }
 
-  // If no data, skip upload (image stays in undefined layout -> transition to shader read).
+  // If no data, skip upload.
   if (!data || size == 0) {
-    // Transition to SHADER_READ_ONLY_OPTIMAL.
-    // (Minimal: leave as-is; caller handles layout. For skeleton, skip.)
     return view;
   }
 
@@ -76,7 +102,6 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
     return VK_NULL_HANDLE;
   }
 
-  // Map and copy.
   void* mapped = nullptr;
   if (dfn.vkMapMemory(dev, staging_memory, 0, static_cast<VkDeviceSize>(size), 0, &mapped) !=
       VK_SUCCESS) {
@@ -127,7 +152,7 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
   begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   dfn.vkBeginCommandBuffer(cmd, &begin_info);
 
-  // Transition UNDEFINED -> TRANSFER_DST_OPTIMAL.
+  // Transition UNDEFINED -> TRANSFER_DST_OPTIMAL for all mips.
   VkImageMemoryBarrier barrier{};
   barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
   barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -137,30 +162,43 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
   barrier.image = image;
   barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
   barrier.subresourceRange.baseMipLevel = 0;
-  barrier.subresourceRange.levelCount = 1;
+  barrier.subresourceRange.levelCount = mip_levels;
   barrier.subresourceRange.baseArrayLayer = 0;
   barrier.subresourceRange.layerCount = 1;
   barrier.srcAccessMask = 0;
   barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-  dfn.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                           VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                           &barrier);
+  dfn.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                           0, nullptr, 0, nullptr, 1, &barrier);
 
-  // Copy.
-  VkBufferImageCopy region{};
-  region.bufferOffset = 0;
-  region.bufferRowLength = 0;
-  region.bufferImageHeight = 0;
-  region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-  region.imageSubresource.mipLevel = 0;
-  region.imageSubresource.baseArrayLayer = 0;
-  region.imageSubresource.layerCount = 1;
-  region.imageOffset = {0, 0, 0};
-  region.imageExtent = {width, height, 1};
-  dfn.vkCmdCopyBufferToImage(cmd, staging_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                             &region);
+  // Copy each mip level.
+  std::size_t offset = 0;
+  std::uint32_t w = width;
+  std::uint32_t h = height;
+  std::vector<VkBufferImageCopy> regions;
+  regions.reserve(mip_levels);
+  for (std::uint32_t i = 0; i < mip_levels; ++i) {
+    VkBufferImageCopy region{};
+    region.bufferOffset = offset;
+    region.bufferRowLength = 0;   // tightly packed
+    region.bufferImageHeight = 0;
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.mipLevel = i;
+    region.imageSubresource.baseArrayLayer = 0;
+    region.imageSubresource.layerCount = 1;
+    region.imageOffset = {0, 0, 0};
+    region.imageExtent = {w, h, 1};
+    regions.push_back(region);
 
-  // Transition TRANSFER_DST_OPTIMAL -> SHADER_READ_ONLY_OPTIMAL.
+    std::uint32_t mip_size = MipSize(format, w, h);
+    offset += mip_size;
+    if (w > 1) w >>= 1;
+    if (h > 1) h >>= 1;
+  }
+
+  dfn.vkCmdCopyBufferToImage(cmd, staging_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                             static_cast<std::uint32_t>(regions.size()), regions.data());
+
+  // Transition all mips to SHADER_READ_ONLY_OPTIMAL.
   barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
   barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -171,7 +209,6 @@ VkImageView NativeTextureCache::Upload(const void* data, std::size_t size, std::
 
   dfn.vkEndCommandBuffer(cmd);
 
-  // Submit.
   auto queue_acq = device_->AcquireQueue(gfx_family, 0);
   VkSubmitInfo submit{};
   submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
