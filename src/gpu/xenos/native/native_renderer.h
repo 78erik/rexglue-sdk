@@ -37,4 +37,3 @@ class REX_GPU_XENOS_API NativeRenderer {
 };
 
 }  // namespace rex::gpu
-PY

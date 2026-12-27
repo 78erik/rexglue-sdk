@@ -14,4 +14,3 @@ class NativeRendererVulkan : public NativeRenderer {
 };
 
 }  // namespace rex::gpu::vulkan
-PY
