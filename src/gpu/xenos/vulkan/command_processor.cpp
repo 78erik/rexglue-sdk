@@ -3552,17 +3552,37 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
 
     // Bind native render targets (create on first native draw of the frame).
     if (!native_pass_open_ && native_command_buffer_) {
-      // For scaffolding, use fixed dimensions and default formats.
-      // Full RT extraction from Xenos accumulated RTs is a follow-up.
       uint32_t rt_w = 1280, rt_h = 720;
       VkFormat color_fmt = VK_FORMAT_R8G8B8A8_UNORM;
       VkFormat depth_fmt = VK_FORMAT_D32_SFLOAT_S8_UINT;
+      VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
 
-      native_color_rt_ = native_command_buffer_->RenderTargets().CreateColor(rt_w, rt_h, color_fmt);
-      native_depth_rt_ = native_command_buffer_->RenderTargets().CreateDepth(rt_w, rt_h, depth_fmt);
+      // Compute dimensions from surface info.
+      auto surf = regs.Get<xenos::reg::RB_SURFACE_INFO>();
+      u32 msaa = static_cast<u32>(surf.msaa_samples);
+      u32 pitch_px = surf.surface_pitch;
+      u32 msaa_x = (msaa >= 2) ? 1 : 0;
+      u32 msaa_y = (msaa >= 1) ? 1 : 0;
+      u32 pitch_tiles = (pitch_px * (1 << msaa_x) + 79) / 80;
+      rt_w = pitch_tiles * (80 >> msaa_x);
+      u32 tile_rows = (2048 + pitch_tiles - 1) / pitch_tiles;
+      u32 tile_h = 16 >> msaa_y;
+      rt_h = tile_rows * tile_h;
+      if (rt_h > 720) rt_h = 720;
+      if (msaa >= 2) samples = VK_SAMPLE_COUNT_4_BIT;
+      else if (msaa >= 1) samples = VK_SAMPLE_COUNT_2_BIT;
+
+      // Depth format from RB_DEPTH_INFO.
+      auto depth_info = regs.Get<xenos::reg::RB_DEPTH_INFO>();
+      depth_fmt = (depth_info.depth_format == xenos::DepthRenderTargetFormat::kD24S8)
+                      ? VK_FORMAT_D24_UNORM_S8_UINT
+                      : VK_FORMAT_D32_SFLOAT_S8_UINT;
+
+      native_color_rt_ = native_command_buffer_->RenderTargets().CreateColor(rt_w, rt_h, color_fmt, samples);
+      native_depth_rt_ = native_command_buffer_->RenderTargets().CreateDepth(rt_w, rt_h, depth_fmt, samples);
 
       native_render_pass_ = native_command_buffer_->Pipelines().GetOrCreateRenderPass(
-          color_fmt, depth_fmt, VK_SAMPLE_COUNT_1_BIT);
+          color_fmt, depth_fmt, samples);
 
       // Create framebuffer.
       VkImageView fb_attachments[2] = {native_color_rt_.view, native_depth_rt_.view_depth_stencil};
