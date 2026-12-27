@@ -2,34 +2,32 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <unordered_map>
 
 #include "gpu/xenos/host/vulkan/api.h"
 #include "gpu/xenos/host/vulkan/vulkan_device.h"
+#include "gpu/xenos/host/vulkan/vulkan_objects.h"
 #include "gpu/xenos/native/native_renderer.h"
 #include "gpu/xenos/xenos_export.h"
 
 namespace rex::gpu::vulkan {
 
 /**
- * Native texture cache: maps guest texture addresses to host VkImage views.
- * Reuses the SDK's texture invalidation logic at a higher level (no EDRAM tiling).
+ * Native texture cache: uploads guest texture data to host VkImage via staging buffer.
  */
 class NativeTextureCache {
  public:
-  explicit NativeTextureCache(const VulkanDevice* device);
+  explicit NativeTextureCache(const gpu::vulkan::VulkanDevice* device);
   ~NativeTextureCache();
 
-  /** Returns a cached or newly uploaded texture view for a guest address. */
-  VkImageView GetOrCreate(std::uint64_t guest_address, std::uint32_t width, std::uint32_t height);
+  /** Uploads pixel data and returns a view. Returns null on failure. */
+  VkImageView Upload(const void* data, std::size_t size, std::uint32_t width,
+                     std::uint32_t height, VkFormat format = VK_FORMAT_R8G8B8A8_UNORM);
 
-  /** Invalidates cached textures overlapping a guest address range. */
-  void Invalidate(std::uint64_t address_first, std::uint64_t address_last);
-
+  void Invalidate(std::uint64_t /*address_first*/, std::uint64_t /*address_last*/) {}
   void Clear();
 
  private:
-  const VulkanDevice* device_;
+  const gpu::vulkan::VulkanDevice* device_;
 };
 
 }  // namespace rex::gpu::vulkan
