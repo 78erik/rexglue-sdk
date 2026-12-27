@@ -613,6 +613,7 @@ class VulkanCommandProcessor : public CommandProcessor {
 
   // Native renderer frame state.
   VkRenderPass native_render_pass_ = VK_NULL_HANDLE;
+  VkFramebuffer native_framebuffer_ = VK_NULL_HANDLE;
   bool native_pass_open_ = false;
   NativeRenderTarget native_color_rt_{};
   NativeRenderTarget native_depth_rt_{};

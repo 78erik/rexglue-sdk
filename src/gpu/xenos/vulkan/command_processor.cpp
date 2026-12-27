@@ -3564,6 +3564,27 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
       native_render_pass_ = native_command_buffer_->Pipelines().GetOrCreateRenderPass(
           color_fmt, depth_fmt, VK_SAMPLE_COUNT_1_BIT);
 
+      // Create framebuffer.
+      VkImageView fb_attachments[2] = {native_color_rt_.view, native_depth_rt_.view_depth_stencil};
+      VkFramebufferCreateInfo fb_info{};
+      fb_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+      fb_info.renderPass = native_render_pass_;
+      fb_info.attachmentCount = 2;
+      fb_info.pAttachments = fb_attachments;
+      fb_info.width = rt_w;
+      fb_info.height = rt_h;
+      fb_info.layers = 1;
+      if (native_framebuffer_ != VK_NULL_HANDLE) {
+        GetVulkanDevice()->GetFunctions().vkDestroyFramebuffer(GetVulkanDevice()->GetDevice(), native_framebuffer_, nullptr);
+        native_framebuffer_ = VK_NULL_HANDLE;
+      }
+      GetVulkanDevice()->GetFunctions().vkCreateFramebuffer(GetVulkanDevice()->GetDevice(), &fb_info, nullptr, &native_framebuffer_);
+
+      // Begin render pass.
+      if (native_command_buffer_) {
+        native_command_buffer_->BeginRenderPass(native_render_pass_, native_framebuffer_, rt_w, rt_h);
+      }
+
       native_pass_open_ = true;
     }
 
@@ -5182,6 +5203,10 @@ bool VulkanCommandProcessor::EndSubmission(bool is_swap) {
 
     if (native_command_buffer_ && (GetXenosSettings().native_renderer.Get() ||
                                   GetXenosSettings().renderer.Get() == "native")) {
+      if (native_pass_open_ && native_command_buffer_) {
+        native_command_buffer_->EndRenderPass();
+        native_pass_open_ = false;
+      }
       native_command_buffer_->EndFrame();
       native_command_buffer_->Submit();
     }
