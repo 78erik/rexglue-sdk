@@ -114,6 +114,9 @@ void XenosGraphicsDriverBase::RenderOverlays(ImDrawData& draw_data) {
 }
 
 void XenosGraphicsDriverBase::EndPresent() {
+  if (native_renderer.Get() || renderer.Get() == "native") {
+    REXGPU_INFO("Native renderer: EndPresent intercepted (native present not yet wired)");
+  }
   if (presentation_) {
     presentation_->Present();
   }

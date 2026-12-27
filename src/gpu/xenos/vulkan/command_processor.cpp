@@ -3433,6 +3433,12 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
         static_cast<u32>(regs.Get<xenos::reg::RB_MODECONTROL>().edram_mode));
   };
 
+  // Native renderer hook: when active, skip Xenos emulation (native path handles the draw).
+  if (GetXenosSettings().native_renderer.Get() || GetXenosSettings().renderer.Get() == "native") {
+    REXGPU_INFO("Native renderer: IssueDraw intercepted (native path not yet wired)");
+    return true;
+  }
+
   xenos::EDRAMMode edram_mode = regs.Get<xenos::reg::RB_MODECONTROL>().edram_mode;
   if (edram_mode == xenos::EDRAMMode::kCopy) {
     return IssueCopy();
