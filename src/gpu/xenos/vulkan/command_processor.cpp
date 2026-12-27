@@ -3508,14 +3508,23 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
   // Native renderer hook: translate Xenos state and skip Xenos emulation when active.
   if (GetXenosSettings().native_renderer.Get() || GetXenosSettings().renderer.Get() == "native") {
     // Extract viewport/scissor via draw_state helpers.
-    // State translation (viewport, scissor, blend, depth, shaders, RTs) is pending.
-    // For now, just skip the Xenos draw when native is active.
-    (void)regs;
-    (void)vertex_shader;
-    (void)pixel_shader;
-    (void)normalized_depth_control;
-    (void)is_rasterization_done;
-    REXGPU_INFO("Native renderer: draw intercepted (state translation pending)");
+    // Translate Xenos state -> native state (best-effort scaffolding).
+    draw_state::HostViewport vp{};
+    draw_state::GetHostViewport(GetXenosSettings(), regs,
+                               render_target_cache_->GetDrawResolutionScaleX(),
+                               render_target_cache_->GetDrawResolutionScaleY(), false,
+                               device_properties.maxViewportDimensions[0],
+                               device_properties.maxViewportDimensions[1], true,
+                               normalized_depth_control, false, false, false, vp);
+    draw_state::Scissor sc{};
+    draw_state::GetScissor(regs, sc);
+
+    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u vs=%p ps=%p depth=%u",
+                vp.xy_extent[0], vp.xy_extent[1], sc.extent[0], sc.extent[1],
+                (void*)vertex_shader, (void*)pixel_shader,
+                (u32)normalized_depth_control.z_enable);
+
+    // State extraction done; full native recording pending (pipeline + RT + submit).
     return true;
   }
 
