@@ -3527,14 +3527,34 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
       if (rt_mask & (1u << i)) ++rt_count;
     }
 
-    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u zf=%u st=%u) vs=%p ps=%p",
+    // Extract shader modules via VulkanTranslation.
+    VkShaderModule vs_module = VK_NULL_HANDLE;
+    VkShaderModule ps_module = VK_NULL_HANDLE;
+    {
+      bool vs_is_new = false;
+      auto* vs_translation = static_cast<VulkanShader::VulkanTranslation*>(
+          vertex_shader->GetOrCreateTranslation(0, &vs_is_new));
+      if (vs_translation) {
+        vs_module = vs_translation->GetOrCreateShaderModule();
+      }
+    }
+    if (pixel_shader) {
+      bool ps_is_new = false;
+      auto* ps_translation = static_cast<VulkanShader::VulkanTranslation*>(
+          pixel_shader->GetOrCreateTranslation(0, &ps_is_new));
+      if (ps_translation) {
+        ps_module = ps_translation->GetOrCreateShaderModule();
+      }
+    }
+
+    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u zf=%u st=%u) vs_mod=%p ps_mod=%p",
                 vp.xy_extent[0], vp.xy_extent[1], sc.extent[0], sc.extent[1],
                 rt_count, rt_mask,
                 (u32)normalized_depth_control.z_enable,
                 (u32)normalized_depth_control.z_write_enable,
                 (u32)normalized_depth_control.zfunc,
                 (u32)normalized_depth_control.stencil_enable,
-                (void*)vertex_shader, (void*)pixel_shader);
+                (void*)vs_module, (void*)ps_module);
 
     // State extraction done; full native recording pending (pipeline + RT + submit).
     return true;
