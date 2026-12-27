@@ -3433,12 +3433,6 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
         static_cast<u32>(regs.Get<xenos::reg::RB_MODECONTROL>().edram_mode));
   };
 
-  // Native renderer hook: when active, skip Xenos emulation (native path handles the draw).
-  if (GetXenosSettings().native_renderer.Get() || GetXenosSettings().renderer.Get() == "native") {
-    REXGPU_INFO("Native renderer: IssueDraw intercepted (native path not yet wired)");
-    return true;
-  }
-
   xenos::EDRAMMode edram_mode = regs.Get<xenos::reg::RB_MODECONTROL>().edram_mode;
   if (edram_mode == xenos::EDRAMMode::kCopy) {
     return IssueCopy();
@@ -3510,6 +3504,20 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
   }
   xenos::reg::RB_DEPTHCONTROL normalized_depth_control =
       draw_state::GetNormalizedDepthControl(regs);
+
+  // Native renderer hook: translate Xenos state and skip Xenos emulation when active.
+  if (GetXenosSettings().native_renderer.Get() || GetXenosSettings().renderer.Get() == "native") {
+    // Extract viewport/scissor via draw_state helpers.
+    // State translation (viewport, scissor, blend, depth, shaders, RTs) is pending.
+    // For now, just skip the Xenos draw when native is active.
+    (void)regs;
+    (void)vertex_shader;
+    (void)pixel_shader;
+    (void)normalized_depth_control;
+    (void)is_rasterization_done;
+    REXGPU_INFO("Native renderer: draw intercepted (state translation pending)");
+    return true;
+  }
 
   u32 ps_param_gen_pos = UINT32_MAX;
   u32 interpolator_mask = pixel_shader
