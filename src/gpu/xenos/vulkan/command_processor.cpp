@@ -39,6 +39,7 @@
 #include "gpu/xenos/vulkan/command_processor.h"
 #include "gpu/xenos/physical_memory.h"
 #include "gpu/xenos/vulkan/pipeline_cache.h"
+#include "gpu/xenos/native/pipeline_cache.h"
 #include "gpu/xenos/vulkan/render_target_cache.h"
 #include "gpu/xenos/vulkan/shader.h"
 #include "gpu/xenos/vulkan/shared_memory.h"
@@ -3547,14 +3548,43 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
       }
     }
 
-    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u zf=%u st=%u) vs_mod=%p ps_mod=%p",
+    // Build native pipeline state from extracted Xenos state.
+    NativePipelineState native_state{};
+    native_state.vertex_shader = vs_module;
+    native_state.pixel_shader = ps_module;
+    native_state.viewport.x = 0.0f;
+    native_state.viewport.y = 0.0f;
+    native_state.viewport.width = static_cast<f32>(vp.xy_extent[0]);
+    native_state.viewport.height = static_cast<f32>(vp.xy_extent[1]);
+    native_state.viewport.minDepth = 0.0f;
+    native_state.viewport.maxDepth = 1.0f;
+    native_state.scissor.offset.x = static_cast<int32_t>(sc.offset[0]);
+    native_state.scissor.offset.y = static_cast<int32_t>(sc.offset[1]);
+    native_state.scissor.extent.width = sc.extent[0];
+    native_state.scissor.extent.height = sc.extent[1];
+    native_state.color_format = VK_FORMAT_R8G8B8A8_UNORM;
+    native_state.depth_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+    native_state.samples = VK_SAMPLE_COUNT_1_BIT;
+    // Default rasterizer/depth state.
+    native_state.rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    native_state.rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    native_state.rasterizer.cullMode = VK_CULL_MODE_NONE;
+    native_state.rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    native_state.rasterizer.lineWidth = 1.0f;
+    native_state.depth_stencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    native_state.depth_stencil.depthTestEnable = normalized_depth_control.z_enable ? VK_TRUE : VK_FALSE;
+    native_state.depth_stencil.depthWriteEnable = normalized_depth_control.z_write_enable ? VK_TRUE : VK_FALSE;
+    native_state.multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    native_state.multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u) vs_mod=%p ps_mod=%p (state built)",
                 vp.xy_extent[0], vp.xy_extent[1], sc.extent[0], sc.extent[1],
                 rt_count, rt_mask,
                 (u32)normalized_depth_control.z_enable,
                 (u32)normalized_depth_control.z_write_enable,
-                (u32)normalized_depth_control.zfunc,
-                (u32)normalized_depth_control.stencil_enable,
                 (void*)vs_module, (void*)ps_module);
+
+    return true;
 
     // State extraction done; full native recording pending (pipeline + RT + submit).
     return true;
