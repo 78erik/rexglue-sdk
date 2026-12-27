@@ -3519,10 +3519,22 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
     draw_state::Scissor sc{};
     draw_state::GetScissor(regs, sc);
 
-    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u vs=%p ps=%p depth=%u",
+    // Extract render targets.
+    u32 rt_formats[1 + xenos::kMaxColorRenderTargets] = {};
+    u32 rt_mask = render_target_cache_->GetLastUpdateBoundRenderTargets(rt_formats);
+    int rt_count = 0;
+    for (u32 i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+      if (rt_mask & (1u << i)) ++rt_count;
+    }
+
+    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u zf=%u st=%u) vs=%p ps=%p",
                 vp.xy_extent[0], vp.xy_extent[1], sc.extent[0], sc.extent[1],
-                (void*)vertex_shader, (void*)pixel_shader,
-                (u32)normalized_depth_control.z_enable);
+                rt_count, rt_mask,
+                (u32)normalized_depth_control.z_enable,
+                (u32)normalized_depth_control.z_write_enable,
+                (u32)normalized_depth_control.zfunc,
+                (u32)normalized_depth_control.stencil_enable,
+                (void*)vertex_shader, (void*)pixel_shader);
 
     // State extraction done; full native recording pending (pipeline + RT + submit).
     return true;
