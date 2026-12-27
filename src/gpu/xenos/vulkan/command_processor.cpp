@@ -3550,10 +3550,6 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
       }
     }
 
-    // Extract blend state from RB_BLENDCONTROL0.
-    auto blend_ctrl = regs.Get<xenos::reg::RB_BLENDCONTROL>(xenos::reg::RB_BLENDCONTROL::kRTRegisterIndices[0]);
-    (void)blend_ctrl;
-
     // Build native pipeline state from extracted Xenos state.
     NativePipelineState native_state{};
     native_state.vertex_shader = vs_module;
@@ -3571,6 +3567,55 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
     native_state.color_format = VK_FORMAT_R8G8B8A8_UNORM;
     native_state.depth_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
     native_state.samples = VK_SAMPLE_COUNT_1_BIT;
+    // Extract blend state from RB_BLENDCONTROL0.
+    auto blend_ctrl = regs.Get<xenos::reg::RB_BLENDCONTROL>(xenos::reg::RB_BLENDCONTROL::kRTRegisterIndices[0]);
+
+    auto map_blend_factor = [](xenos::BlendFactor f) -> VkBlendFactor {
+      switch (f) {
+        case xenos::BlendFactor::kZero: return VK_BLEND_FACTOR_ZERO;
+        case xenos::BlendFactor::kOne: return VK_BLEND_FACTOR_ONE;
+        case xenos::BlendFactor::kSrcColor: return VK_BLEND_FACTOR_SRC_COLOR;
+        case xenos::BlendFactor::kOneMinusSrcColor: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+        case xenos::BlendFactor::kSrcAlpha: return VK_BLEND_FACTOR_SRC_ALPHA;
+        case xenos::BlendFactor::kOneMinusSrcAlpha: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        case xenos::BlendFactor::kDstAlpha: return VK_BLEND_FACTOR_DST_ALPHA;
+        case xenos::BlendFactor::kOneMinusDstAlpha: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+        case xenos::BlendFactor::kDstColor: return VK_BLEND_FACTOR_DST_COLOR;
+        case xenos::BlendFactor::kOneMinusDstColor: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+        default: return VK_BLEND_FACTOR_ONE;
+      }
+    };
+    auto map_blend_op = [](xenos::BlendOp op) -> VkBlendOp {
+      switch (op) {
+        case xenos::BlendOp::kAdd: return VK_BLEND_OP_ADD;
+        case xenos::BlendOp::kSubtract: return VK_BLEND_OP_SUBTRACT;
+        case xenos::BlendOp::kRevSubtract: return VK_BLEND_OP_REVERSE_SUBTRACT;
+        case xenos::BlendOp::kMin: return VK_BLEND_OP_MIN;
+        case xenos::BlendOp::kMax: return VK_BLEND_OP_MAX;
+        default: return VK_BLEND_OP_ADD;
+      }
+    };
+
+    VkPipelineColorBlendAttachmentState blend_att{};
+    blend_att.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                              VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    blend_att.blendEnable = VK_TRUE;
+    blend_att.srcColorBlendFactor = map_blend_factor(blend_ctrl.color_srcblend);
+    blend_att.dstColorBlendFactor = map_blend_factor(blend_ctrl.color_destblend);
+    blend_att.colorBlendOp = map_blend_op(blend_ctrl.color_comb_fcn);
+    blend_att.srcAlphaBlendFactor = map_blend_factor(blend_ctrl.alpha_srcblend);
+    blend_att.dstAlphaBlendFactor = map_blend_factor(blend_ctrl.alpha_destblend);
+    blend_att.alphaBlendOp = map_blend_op(blend_ctrl.alpha_comb_fcn);
+
+    native_state.blend_attachments.clear();
+    native_state.blend_attachments.push_back(blend_att);
+    native_state.color_blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    native_state.color_blend.attachmentCount = 1;
+    native_state.color_blend.pAttachments = native_state.blend_attachments.data();
+
+    (void)blend_ctrl;
+
+
     // Default rasterizer/depth state.
     native_state.rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     native_state.rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
