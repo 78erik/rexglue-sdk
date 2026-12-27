@@ -931,6 +931,8 @@ bool VulkanCommandProcessor::SetupContext() {
     REXGPU_FAIL(false, "Failed to initialize the graphics pipeline cache");
   }
 
+  native_command_buffer_ = std::make_unique<NativeCommandBuffer>(GetVulkanDevice());
+
   // Requires the transient descriptor set layouts.
   texture_cache_ = VulkanTextureCache::Create(*register_file_, GetXenosSettings(), *shared_memory_,
                                               draw_resolution_scale_x, draw_resolution_scale_y,
@@ -3577,12 +3579,18 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
     native_state.multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
     native_state.multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u) vs_mod=%p ps_mod=%p (state built)",
+    VkPipeline native_pipeline = VK_NULL_HANDLE;
+    if (native_command_buffer_) {
+      native_pipeline = native_command_buffer_->Pipelines().GetOrCreate(native_state);
+    }
+
+    REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u) vs_mod=%p ps_mod=%p (pipeline=%p)",
                 vp.xy_extent[0], vp.xy_extent[1], sc.extent[0], sc.extent[1],
                 rt_count, rt_mask,
                 (u32)normalized_depth_control.z_enable,
                 (u32)normalized_depth_control.z_write_enable,
                 (void*)vs_module, (void*)ps_module);
+    (void)native_pipeline;
 
     return true;
 
@@ -5008,6 +5016,10 @@ bool VulkanCommandProcessor::BeginSubmission(bool is_guest_command) {
     primitive_processor_->BeginFrame();
 
     texture_cache_->BeginFrame();
+
+    if (native_command_buffer_) {
+      native_command_buffer_->BeginFrame();
+    }
   }
 
   return true;
