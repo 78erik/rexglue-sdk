@@ -37,6 +37,8 @@ set(REXGPU_XENOS_VULKAN_SOURCES
     vulkan/vulkan_xenos_provider.cpp
     native/shader_cache.cpp
     native/texture_cache.cpp
+    native/render_target.cpp
+    native/pipeline_cache.cpp
     vulkan/deferred_command_buffer.cpp
     vulkan/command_processor.cpp
     vulkan/pipeline_cache.cpp
