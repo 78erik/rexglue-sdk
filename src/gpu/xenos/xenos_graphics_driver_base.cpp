@@ -71,6 +71,12 @@ Result<void> XenosGraphicsDriverBase::Initialize(IDriverContext& context) {
   }
   settings_ = &context.GetSettingsRegistry();
   graphics_settings_ = provided_settings;
+  // Native renderer toggle: not implemented yet -> fall back to Xenos automatically.
+  bool want_native = native_renderer.Get() || renderer.Get() == "native";
+  if (want_native) {
+    REXGPU_WARN("gpu.xenos.native_renderer requested but the native renderer is not "
+                "implemented yet; falling back to the Xenos emulator");
+  }
   return Ok();
 }
 

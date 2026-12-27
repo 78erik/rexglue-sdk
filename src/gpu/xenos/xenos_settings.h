@@ -103,6 +103,10 @@ class XenosSettings : public SettingOwner {
   REX_SETTING(bool, native_renderer, false,
               "Use the experimental native renderer instead of the Xenos emulator. "
               "Falls back to Xenos automatically on failure (future menu option)");
+  REX_SETTING(std::string, renderer, "xenos",
+              "Graphics renderer: 'xenos' (emulated, compatible) or 'native' (experimental, "
+              "falls back to xenos on failure)",
+              Allowed("xenos", "native"));
 
 
  protected:
