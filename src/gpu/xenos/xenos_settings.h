@@ -100,6 +100,10 @@ class XenosSettings : public SettingOwner {
   REX_SETTING(bool, direct_host_resolve, true,
               "Resolve from host render targets to shared memory when possible");
   REX_SETTING(bool, texture_3d_to_2d, true, "Sample 3D textures as 2D textures");
+  REX_SETTING(bool, native_renderer, false,
+              "Use the experimental native renderer instead of the Xenos emulator. "
+              "Falls back to Xenos automatically on failure (future menu option)");
+
 
  protected:
   XenosSettings() : SettingOwner("gpu.xenos") {}
