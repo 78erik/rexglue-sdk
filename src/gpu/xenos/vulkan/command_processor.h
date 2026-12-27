@@ -31,6 +31,8 @@
 #include <rex/xenos/register.h>
 #include "gpu/xenos/draw_state.h"
 #include "gpu/xenos/vulkan/deferred_command_buffer.h"
+#include "gpu/xenos/native/command_buffer.h"
+#include "gpu/xenos/native/render_target.h"
 #include "gpu/xenos/vulkan/vulkan_xenos_graphics_driver.h"
 #include "gpu/xenos/vulkan/pipeline_cache.h"
 #include "gpu/xenos/vulkan/primitive_processor.h"
@@ -607,6 +609,13 @@ class VulkanCommandProcessor : public CommandProcessor {
 
   std::unique_ptr<VulkanPipelineCache> pipeline_cache_;
 
+  std::unique_ptr<NativeCommandBuffer> native_command_buffer_;
+
+  // Native renderer frame state.
+  VkRenderPass native_render_pass_ = VK_NULL_HANDLE;
+  bool native_pass_open_ = false;
+  NativeRenderTarget native_color_rt_{};
+  NativeRenderTarget native_depth_rt_{};
   std::unique_ptr<VulkanTextureCache> texture_cache_;
 
   VkDescriptorPool shared_memory_and_edram_descriptor_pool_ = VK_NULL_HANDLE;

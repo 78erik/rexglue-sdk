@@ -3550,6 +3550,23 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
       }
     }
 
+    // Bind native render targets (create on first native draw of the frame).
+    if (!native_pass_open_ && native_command_buffer_) {
+      // For scaffolding, use fixed dimensions and default formats.
+      // Full RT extraction from Xenos accumulated RTs is a follow-up.
+      uint32_t rt_w = 1280, rt_h = 720;
+      VkFormat color_fmt = VK_FORMAT_R8G8B8A8_UNORM;
+      VkFormat depth_fmt = VK_FORMAT_D32_SFLOAT_S8_UINT;
+
+      native_color_rt_ = native_command_buffer_->RenderTargets().CreateColor(rt_w, rt_h, color_fmt);
+      native_depth_rt_ = native_command_buffer_->RenderTargets().CreateDepth(rt_w, rt_h, depth_fmt);
+
+      native_render_pass_ = native_command_buffer_->Pipelines().GetOrCreateRenderPass(
+          color_fmt, depth_fmt, VK_SAMPLE_COUNT_1_BIT);
+
+      native_pass_open_ = true;
+    }
+
     // Build native pipeline state from extracted Xenos state.
     NativePipelineState native_state{};
     native_state.vertex_shader = vs_module;
