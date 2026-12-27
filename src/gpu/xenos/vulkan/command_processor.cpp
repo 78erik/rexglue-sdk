@@ -3582,6 +3582,30 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
     VkPipeline native_pipeline = VK_NULL_HANDLE;
     if (native_command_buffer_) {
       native_pipeline = native_command_buffer_->Pipelines().GetOrCreate(native_state);
+
+      // Wire: bind pipeline, set viewport/scissor, record draw.
+      if (native_pipeline != VK_NULL_HANDLE) {
+        native_command_buffer_->BindPipeline(native_pipeline);
+
+        VkViewport nvp{};
+        nvp.x = 0.0f;
+        nvp.y = 0.0f;
+        nvp.width = static_cast<f32>(vp.xy_extent[0] > 0 ? vp.xy_extent[0] : 1);
+        nvp.height = static_cast<f32>(vp.xy_extent[1] > 0 ? vp.xy_extent[1] : 1);
+        nvp.minDepth = 0.0f;
+        nvp.maxDepth = 1.0f;
+        native_command_buffer_->SetViewport(nvp);
+
+        VkRect2D nsc{};
+        nsc.offset.x = static_cast<int32_t>(sc.offset[0]);
+        nsc.offset.y = static_cast<int32_t>(sc.offset[1]);
+        nsc.extent.width = sc.extent[0] > 0 ? sc.extent[0] : 1;
+        nsc.extent.height = sc.extent[1] > 0 ? sc.extent[1] : 1;
+        native_command_buffer_->SetScissor(nsc);
+
+        u32 vc = index_count > 0 ? index_count : 3;
+        native_command_buffer_->Draw(vc, 1, 0, 0);
+      }
     }
 
     REXGPU_INFO("Native draw: vp=%ux%u sc=%ux%u rts=%d (mask=0x%x) depth(z=%u zw=%u) vs_mod=%p ps_mod=%p (pipeline=%p)",
@@ -5089,6 +5113,12 @@ bool VulkanCommandProcessor::EndSubmission(bool is_swap) {
     texture_cache_->EndFrame();
 
     primitive_processor_->EndFrame();
+
+    if (native_command_buffer_ && (GetXenosSettings().native_renderer.Get() ||
+                                  GetXenosSettings().renderer.Get() == "native")) {
+      native_command_buffer_->EndFrame();
+      native_command_buffer_->Submit();
+    }
   }
 
   if (submission_open_) {
