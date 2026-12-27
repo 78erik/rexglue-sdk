@@ -3550,6 +3550,10 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, u32 index
       }
     }
 
+    // Extract blend state from RB_BLENDCONTROL0.
+    auto blend_ctrl = regs.Get<xenos::reg::RB_BLENDCONTROL>(xenos::reg::RB_BLENDCONTROL::kRTRegisterIndices[0]);
+    (void)blend_ctrl;
+
     // Build native pipeline state from extracted Xenos state.
     NativePipelineState native_state{};
     native_state.vertex_shader = vs_module;
